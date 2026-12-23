@@ -22,8 +22,13 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Instalar dependencias
-        run: pip install -r requirements.txt
+      - name: Testar acesso ao Diario Oficial
+        run: |
+          echo "TESTANDO LISTAGEM"
+          curl -sSIL --connect-timeout 15 --max-time 30 https://dom.pmt.pi.gov.br/lista_diario.php || echo "FALHA NA LISTAGEM"
+
+          echo "TESTANDO PDF"
+          curl -sSIL --connect-timeout 15 --max-time 30 https://dom.pmt.pi.gov.br/admin/upload/DOM4407-23122026-EXTRA-ASSINADO.pdf || echo "FALHA NO PDF"
 
       - name: Consultar publicacoes
         run: python coletar.py
