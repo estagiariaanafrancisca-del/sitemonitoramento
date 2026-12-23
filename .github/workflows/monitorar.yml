@@ -1,0 +1,37 @@
+
+name: Monitorar Diario Oficial
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 11 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  monitorar:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Baixar projeto
+        uses: actions/checkout@v4
+
+      - name: Preparar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Instalar dependencias
+        run: pip install -r requirements.txt
+
+      - name: Consultar publicacoes
+        run: python coletar.py
+
+      - name: Salvar resultados
+        run: |
+          git config user.name "Monitor DOM"
+          git config user.email "actions@users.noreply.github.com"
+          git add dados/publicacoes.json
+          git diff --cached --quiet || git commit -m "Atualizar monitoramento DOM"
+          git push
