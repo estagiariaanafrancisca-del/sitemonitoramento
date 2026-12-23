@@ -47,36 +47,47 @@ def normalizar(texto):
     return texto.lower()
 
 
+
 def localizar_pdfs():
     print("Consultando o Diário Oficial...")
 
-    resposta = sessao.get(PORTAL, timeout=40)
-    resposta.raise_for_status()
+    try:
+        resposta = sessao.get(
+            PORTAL,
+            timeout=(20, 60)
+        )
+        resposta.raise_for_status()
 
-    soup = BeautifulSoup(resposta.text, "html.parser")
+        soup = BeautifulSoup(resposta.text, "html.parser")
 
-    links = set()
+        links = set()
 
-    # Procura links presentes na página
-    for a in soup.find_all("a", href=True):
-        url = urljoin(PORTAL, a["href"])
+        for a in soup.find_all("a", href=True):
+            url = urljoin(PORTAL, a["href"])
 
-        if urlparse(url).path.lower().endswith(".pdf"):
-            links.add(url)
+            if urlparse(url).path.lower().endswith(".pdf"):
+                links.add(url)
 
-    # Procura também endereços PDF escritos no HTML
-    encontrados = re.findall(
-        r"""https?://[^\s"'<>]+?\.pdf""",
-        resposta.text,
-        re.IGNORECASE
-    )
+        encontrados = re.findall(
+            r"""https?://[^\s"'<>]+?\.pdf""",
+            resposta.text,
+            re.IGNORECASE
+        )
 
-    links.update(encontrados)
+        links.update(encontrados)
 
-    # Inclui o PDF que usamos como exemplo
-    links.add(PDF_EXEMPLO)
+        links.add(PDF_EXEMPLO)
 
-    return sorted(links)
+        print("PDFs encontrados:", len(links))
+
+        return sorted(links)
+
+    except requests.exceptions.RequestException as erro:
+
+        print("Não foi possível acessar a listagem:", erro)
+        print("Tentando acessar diretamente o PDF de teste...")
+
+        return [PDF_EXEMPLO]
 
 
 def analisar_pdf(url):
