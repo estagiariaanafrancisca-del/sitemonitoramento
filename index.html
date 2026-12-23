@@ -1,0 +1,273 @@
+
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel de Monitoramento DOM</title>
+
+<style>
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f1f4f8;
+  color: #243247;
+}
+
+header {
+  background: #153d68;
+  color: white;
+  padding: 25px;
+}
+
+header h1 { margin: 0 0 8px; }
+
+main {
+  max-width: 1000px;
+  margin: 25px auto;
+  padding: 15px;
+}
+
+.painel {
+  background: white;
+  padding: 22px;
+  border-radius: 10px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 8px #00000010;
+}
+
+label {
+  display: block;
+  font-weight: bold;
+  margin: 15px 0 8px;
+}
+
+textarea, input[type=file] {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ccd4df;
+  border-radius: 6px;
+  background: white;
+}
+
+textarea { min-height: 90px; }
+
+button {
+  background: #153d68;
+  color: white;
+  border: 0;
+  padding: 13px 22px;
+  border-radius: 6px;
+  cursor: pointer;
+  margin-top: 18px;
+  font-weight: bold;
+}
+
+button:disabled {
+  opacity: .5;
+  cursor: wait;
+}
+
+.resultado {
+  border-left: 4px solid #2673ad;
+  background: #f7f9fc;
+  padding: 15px;
+  margin: 12px 0;
+  border-radius: 5px;
+}
+
+.resultado p {
+  line-height: 1.6;
+}
+
+small { color: #66758a; }
+
+.status {
+  margin-top: 15px;
+  font-weight: bold;
+}
+
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>Painel de Monitoramento DOM</h1>
+  <p>Pesquisa automática de publicações do Diário Oficial de Teresina</p>
+</header>
+
+<main>
+
+<section class="painel">
+
+  <h2>Pesquisar documentos</h2>
+
+  <p>
+    Selecione os arquivos PDF e informe os assuntos
+    que deseja localizar.
+  </p>
+
+  <label>1. Selecione os PDFs</label>
+  <input type="file" id="arquivos"
+         accept=".pdf,application/pdf" multiple>
+
+  <label>2. Digite as palavras-chave</label>
+  <textarea id="termos">regularização fundiária,
+usucapião,
+imóvel,
+imóveis,
+regularizar,
+posse,
+terreno</textarea>
+
+  <button id="pesquisar">Pesquisar documentos</button>
+
+  <div class="status" id="status"></div>
+
+</section>
+
+<section class="painel">
+  <h2>Resultados da pesquisa</h2>
+  <div id="resumo"></div>
+  <div id="resultados"></div>
+</section>
+
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<script>
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+"https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+const elemento = id => document.getElementById(id);
+
+function normalizar(texto) {
+  return texto
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+elemento("pesquisar").addEventListener("click", async () => {
+
+  const arquivos = Array.from(elemento("arquivos").files);
+
+  const termos = elemento("termos").value
+    .split(/[,;\n]+/)
+    .map(t => t.trim())
+    .filter(t => t.length > 0);
+
+  if (!arquivos.length) {
+    elemento("status").textContent =
+      "Selecione pelo menos um arquivo PDF.";
+    return;
+  }
+
+  if (!termos.length) {
+    elemento("status").textContent =
+      "Informe pelo menos uma palavra-chave.";
+    return;
+  }
+
+  elemento("pesquisar").disabled = true;
+  elemento("resultados").innerHTML = "";
+  elemento("resumo").textContent = "";
+
+  let total = 0;
+  let documentos = 0;
+
+  try {
+
+    for (const arquivo of arquivos) {
+
+      elemento("status").textContent =
+        "Analisando: " + arquivo.name;
+
+      const dados = await arquivo.arrayBuffer();
+
+      const pdf = await pdfjsLib.getDocument({
+        data: dados,
+        isEvalSupported: false
+      }).promise;
+
+      let encontrouNoDocumento = false;
+
+      for (let pagina = 1; pagina <= pdf.numPages; pagina++) {
+
+        elemento("status").textContent =
+          arquivo.name + " — página " +
+          pagina + " de " + pdf.numPages;
+
+        const paginaPDF = await pdf.getPage(pagina);
+        const conteudo = await paginaPDF.getTextContent();
+
+        const texto = conteudo.items
+          .map(item => item.str)
+          .join(" ")
+          .replace(/\s+/g, " ");
+
+        const base = normalizar(texto);
+
+        for (const termo of termos) {
+
+          const busca = normalizar(termo);
+          let posicao = base.indexOf(busca);
+
+          if (posicao === -1) continue;
+
+          encontrouNoDocumento = true;
+          total++;
+
+          const inicio = Math.max(0, posicao - 180);
+          const fim = Math.min(texto.length, posicao + busca.length + 220);
+
+          const card = document.createElement("div");
+          card.className = "resultado";
+
+          const titulo = document.createElement("strong");
+          titulo.textContent = termo + " — Página " + pagina;
+
+          const nome = document.createElement("p");
+          nome.textContent = "Documento: " + arquivo.name;
+
+          const trecho = document.createElement("p");
+          trecho.textContent =
+            "..." + texto.slice(inicio, fim) + "...";
+
+          card.append(titulo, nome, trecho);
+
+          elemento("resultados").appendChild(card);
+        }
+      }
+
+      if (encontrouNoDocumento) documentos++;
+    }
+
+    elemento("resumo").textContent =
+      "Documentos analisados: " + arquivos.length +
+      " | Documentos com resultados: " + documentos +
+      " | Ocorrências encontradas: " + total;
+
+    elemento("status").textContent =
+      "Pesquisa concluída!";
+
+  } catch (erro) {
+
+    elemento("status").textContent =
+      "Erro durante a leitura: " + erro.message;
+
+  } finally {
+
+    elemento("pesquisar").disabled = false;
+
+  }
+
+});
+</script>
+
+</body>
+</html>
